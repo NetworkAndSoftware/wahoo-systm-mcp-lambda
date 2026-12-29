@@ -288,6 +288,20 @@ class TestCoachTools:
         assert called["isError"]
         assert "Send Sam a new invitation link" in called["content"][0]["text"]
 
+    async def test_refused_sign_in_keeps_the_invitation(
+        self, wahoo: FakeWahoo, store: AthleteStore
+    ) -> None:
+        async with serve(wahoo, store) as server:
+            alice = await token(server, ALICE)
+            await share(server, invite())
+            wahoo.refusal = "Too many requests"
+            called = await result(server, alice, "coach_get_calendar", athlete="Sam", **WEEK)
+        assert called["isError"]
+        text = called["content"][0]["text"]
+        assert "Too many requests" in text
+        assert "Try again in a few minutes" in text
+        assert "invitation" not in text
+
 
 class TestAdminCommands:
     @pytest.fixture

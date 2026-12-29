@@ -84,8 +84,9 @@ async def wahoo_login(email: str, password: str) -> None:
     """Check an email and password by signing in to Wahoo SYSTM.
 
     Raises:
-        InvalidCredentialsError: If Wahoo SYSTM rejects them.
-        WahooAPIError: If Wahoo SYSTM can't be reached or returns an error.
+        InvalidCredentialsError: If Wahoo SYSTM says they are wrong.
+        AuthenticationError: If the sign-in fails for another reason: Wahoo SYSTM can't be
+            reached, returns an error, or refuses the sign-in without blaming the credentials.
 
     """
     client = WahooClient()
@@ -365,8 +366,9 @@ class WahooOAuthProvider(OAuthProvider):
             recent.append(now)
             return 401, "Wahoo SYSTM didn't accept that email and password."
         except WahooAPIError as e:
+            # Unreachable, or a refusal that doesn't blame the password: not a failed attempt
             logger.warning("Wahoo SYSTM sign-in failed: %s", e.message)
-            return 502, "Couldn't reach Wahoo SYSTM. Try again in a minute."
+            return 502, "Couldn't sign in to Wahoo SYSTM just now. Try again in a minute."
         self._failed_logins.pop(email, None)
         return None
 
@@ -434,8 +436,8 @@ class WahooOAuthProvider(OAuthProvider):
             raise TokenError(error="invalid_grant", error_description=msg)
         password = refresh_token.password.get_secret_value()
         # Check the credentials still work, so a changed Wahoo password makes Claude ask the user
-        # to connect again. Other errors (Wahoo unreachable) fail this refresh without ending the
-        # grant, so it can be retried.
+        # to connect again. Other errors (Wahoo unreachable, or a sign-in it refuses for another
+        # reason) fail this refresh without ending the grant, so it can be retried.
         try:
             await self._verify_login(refresh_token.email, password)
         except InvalidCredentialsError as e:

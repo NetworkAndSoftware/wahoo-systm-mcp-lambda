@@ -15,7 +15,7 @@ import httpx
 import pytest
 from fastmcp.exceptions import ToolError
 from pydantic import SecretStr
-from wahoo_systm_mcp.client import InvalidCredentialsError, WahooAPIError
+from wahoo_systm_mcp.client import AuthenticationError, InvalidCredentialsError
 from wahoo_systm_mcp.client.models import UserPlanItem
 
 from wahoo_systm_mcp_lambda import oauth
@@ -72,12 +72,17 @@ class FakeWahoo:
     def __init__(self) -> None:
         self.passwords = dict(PASSWORDS)
         self.down = False
+        # What Wahoo SYSTM says when it refuses every sign-in, whatever the password
+        self.refusal: str | None = None
         self.clients: list[FakeClient] = []
 
     async def verify_login(self, email: str, password: str) -> None:
         if self.down:
-            msg = "API request timed out"
-            raise WahooAPIError(msg)
+            msg = "Authentication failed: API request timed out"
+            raise AuthenticationError(msg)
+        if self.refusal:
+            msg = f"Authentication failed: {self.refusal}"
+            raise AuthenticationError(msg)
         if self.passwords.get(email) != password:
             msg = "Authentication failed: Invalid credentials"
             raise InvalidCredentialsError(msg)
@@ -541,6 +546,17 @@ class TestSignIn:
             response = await server.submit_login(request, ALICE, PASSWORDS[ALICE])
             assert response.status_code == 502
 
+    async def test_refusal_is_not_a_failed_attempt(self, wahoo: FakeWahoo) -> None:
+        async with serve(wahoo) as server:
+            request = await server.login_request(await server.client(), pkce()[1])
+            wahoo.refusal = "Too many requests"
+            for _ in range(MAX_FAILED_LOGINS):
+                response = await server.submit_login(request, ALICE, PASSWORDS[ALICE])
+                assert response.status_code == 502
+                assert "Try again in a minute" in response.text
+            wahoo.refusal = None
+            assert (await server.submit_login(request, ALICE, PASSWORDS[ALICE])).status_code == 302
+
 
 class TestTokens:
     async def test_code_exchange_and_tool_call(self, wahoo: FakeWahoo) -> None:
@@ -640,6 +656,19 @@ class TestTokens:
 
             assert response.status_code == 401
             assert response.json()["error"] == "invalid_grant"
+
+    async def test_refresh_survives_a_refusal(self, wahoo: FakeWahoo) -> None:
+        async with serve(wahoo) as server:
+            client, tokens = await server.connect(ALICE)
+            form = {"grant_type": "refresh_token", "refresh_token": tokens["refresh_token"]}
+            wahoo.refusal = "Too many requests"
+
+            # Not invalid_grant, which would make Claude ask the user to connect again
+            with pytest.raises(AuthenticationError, match="Too many requests"):
+                await server.token(client, **form)
+
+            wahoo.refusal = None
+            assert (await server.token(client, **form)).status_code == 200
 
     async def test_refresh_token_is_not_an_access_token(self, wahoo: FakeWahoo) -> None:
         async with serve(wahoo) as server:
@@ -761,8 +790,20 @@ class TestUserClients:
         self, clients: UserClients, wahoo: FakeWahoo
     ) -> None:
         wahoo.down = True
-        with pytest.raises(WahooAPIError, match="timed out"):
+        with pytest.raises(ToolError, match="timed out") as error:
             await self.get(clients, access_token(ALICE, PASSWORDS[ALICE]))
+        assert "Try again in a few minutes" in str(error.value)
+        assert "reconnect" not in str(error.value)
+
+    async def test_refusal_is_not_a_reconnect(self, clients: UserClients, wahoo: FakeWahoo) -> None:
+        wahoo.refusal = "Too many requests"
+        with pytest.raises(ToolError, match="Too many requests") as error:
+            await self.get(clients, access_token(ALICE, PASSWORDS[ALICE]))
+        assert "reconnect" not in str(error.value)
+        assert wahoo.clients[0].closed
+
+        wahoo.refusal = None
+        assert (await self.get(clients, access_token(ALICE, PASSWORDS[ALICE]))).logins == 1
 
     async def test_needs_signed_in_user(self, clients: UserClients) -> None:
         with pytest.raises(ToolError, match="Not signed in"):

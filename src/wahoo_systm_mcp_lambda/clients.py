@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 
 from fastmcp.exceptions import ToolError
 from fastmcp.server.dependencies import get_access_token
-from wahoo_systm_mcp.client import InvalidCredentialsError, WahooClient
+from wahoo_systm_mcp.client import AuthenticationError, InvalidCredentialsError, WahooClient
 
 from wahoo_systm_mcp_lambda.athletes import same_name
 from wahoo_systm_mcp_lambda.oauth import WahooAccessToken
@@ -30,6 +30,18 @@ RECONNECT_MESSAGE = (
     "Wahoo SYSTM no longer accepts the email and password this connector signed in with. "
     "Disconnect and reconnect it in Claude's connector settings."
 )
+
+
+def _try_later(error: AuthenticationError) -> ToolError:
+    """Explain a sign-in that failed for another reason than a wrong email or password.
+
+    Wahoo SYSTM may be unreachable, or have refused the sign-in for now. The stored password
+    may still be right, so this doesn't ask anyone to reconnect.
+    """
+    return ToolError(
+        f"Couldn't sign in to Wahoo SYSTM just now ({error.message}). Try again in a few minutes."
+    )
+
 
 # The athlete the current tool call acts for, or None for the user's own account
 _athlete: ContextVar[str | None] = ContextVar("athlete", default=None)
@@ -96,6 +108,8 @@ class UserClients:
             return await self._client_for(user.email, user.email, user.password.get_secret_value())
         except InvalidCredentialsError as e:
             raise ToolError(RECONNECT_MESSAGE) from e
+        except AuthenticationError as e:
+            raise _try_later(e) from e
 
     async def _find_athlete(self, coach: str, name: str) -> Athlete:
         # Read for every call, so removing an athlete takes effect at once on all instances
@@ -118,6 +132,8 @@ class UserClients:
                 f"Send {athlete.name} a new invitation link to coach them again."
             )
             raise ToolError(msg) from e
+        except AuthenticationError as e:
+            raise _try_later(e) from e
 
     async def _client_for(self, key: str, email: str, password: str) -> WahooClient:
         digest = hashlib.sha256(password.encode()).digest()

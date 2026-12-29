@@ -14,9 +14,8 @@ dependencies = [
 ]
 
 [tool.uv.sources]
-# The fork's integration branch: joaodrp/wahoo-systm-mcp main plus its open PRs #34 to #37.
-# Once those are merged, point this at joaodrp/wahoo-systm-mcp instead.
-wahoo-systm-mcp = { git = "https://github.com/NetworkAndSoftware/wahoo-systm-mcp", rev = "d3ee9a615a5d8d55d61a65a4452a0d0aeec46325" }
+# Upstream release 1.1.0 (tag v1.1.0), pinned by commit.
+wahoo-systm-mcp = { git = "https://github.com/joaodrp/wahoo-systm-mcp", rev = "6bcf0f180d57d83b6cdcf8de3592f3649bec9b03" }
 
 [build-system]
 requires = ["hatchling"]
