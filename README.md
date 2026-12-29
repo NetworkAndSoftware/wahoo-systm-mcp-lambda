@@ -63,6 +63,20 @@ Each tool that acts on an account has a `coach_` version, such as `coach_get_cal
 
 Access ends when you run `just users remove-athlete Sam`, which deletes the stored password, or when the athlete changes their Wahoo SYSTM password. After a password change, a new invitation with the same name updates it.
 
+## Other MCP clients
+
+MCP is an open protocol, and nothing in the tools is specific to Claude. But the server only lets a client register if its OAuth callback URL is on a list, and by default that list holds only claude.ai's. To allow another client, look up its callback URL in its documentation and add it to the `RedirectUris` parameter in `samconfig.toml`, under `[default.deploy.parameters]`:
+
+```toml
+parameter_overrides = "RedirectUris=\"https://claude.ai/api/mcp/auth_callback,https://client.example/oauth/callback\""
+```
+
+Then run `just deploy`.
+
+- The client has to support remote servers (Streamable HTTP) with OAuth, and register itself (dynamic client registration).
+- The callback URL has to match exactly. A client whose callback changes, such as a local port picked at random, can't connect.
+- Only Claude has been tested. The sign-in page and some error messages mention Claude whichever client connects.
+
 ## Day to day
 
 | Task | Command |
