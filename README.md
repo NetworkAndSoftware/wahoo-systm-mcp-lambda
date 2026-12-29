@@ -118,7 +118,7 @@ These environment variables apply to the local server:
 
 ### The `wahoo-systm-mcp` dependency
 
-`wahoo-systm-mcp` isn't on PyPI, so `pyproject.toml` pins it to a Git commit. For now that is the `integration` branch of [a fork](https://github.com/NetworkAndSoftware/wahoo-systm-mcp): the original's `main` plus pull requests [#34](https://github.com/joaodrp/wahoo-systm-mcp/pull/34), [#35](https://github.com/joaodrp/wahoo-systm-mcp/pull/35) and [#36](https://github.com/joaodrp/wahoo-systm-mcp/pull/36). To update it, change `rev` in `pyproject.toml` and run `uv lock`.
+`wahoo-systm-mcp` isn't on PyPI, so `pyproject.toml` pins it to a Git commit. For now that is the `integration` branch of [a fork](https://github.com/NetworkAndSoftware/wahoo-systm-mcp): the original's `main` plus pull requests [#34](https://github.com/joaodrp/wahoo-systm-mcp/pull/34), [#35](https://github.com/joaodrp/wahoo-systm-mcp/pull/35), [#36](https://github.com/joaodrp/wahoo-systm-mcp/pull/36) and [#37](https://github.com/joaodrp/wahoo-systm-mcp/pull/37). To update it, change `rev` in `pyproject.toml` and run `uv lock`.
 
 ## License
 

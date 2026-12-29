@@ -1491,11 +1491,12 @@ wheels = [
 [[package]]
 name = "wahoo-systm-mcp"
 version = "1.0.1"
-source = { git = "https://github.com/NetworkAndSoftware/wahoo-systm-mcp?rev=a545c2b0a9df4f83a4cf11514b2cdecd9eca4dc2#a545c2b0a9df4f83a4cf11514b2cdecd9eca4dc2" }
+source = { git = "https://github.com/NetworkAndSoftware/wahoo-systm-mcp?rev=d3ee9a615a5d8d55d61a65a4452a0d0aeec46325#d3ee9a615a5d8d55d61a65a4452a0d0aeec46325" }
 dependencies = [
     { name = "fastmcp" },
     { name = "httpx" },
     { name = "pydantic" },
+    { name = "tzdata" },
 ]
 
 [[package]]
@@ -1526,7 +1527,7 @@ requires-dist = [
     { name = "cryptography", specifier = ">=50.0.0" },
     { name = "fastmcp", specifier = ">=3.4.17,<4.0.0" },
     { name = "uvicorn", specifier = ">=0.35.0" },
-    { name = "wahoo-systm-mcp", git = "https://github.com/NetworkAndSoftware/wahoo-systm-mcp?rev=a545c2b0a9df4f83a4cf11514b2cdecd9eca4dc2" },
+    { name = "wahoo-systm-mcp", git = "https://github.com/NetworkAndSoftware/wahoo-systm-mcp?rev=d3ee9a615a5d8d55d61a65a4452a0d0aeec46325" },
 ]
 
 [package.metadata.requires-dev]
