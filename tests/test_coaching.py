@@ -56,7 +56,7 @@ def ssm() -> FakeSsm:
 
 @pytest.fixture
 def store(ssm: FakeSsm) -> AthleteStore:
-    return AthleteStore(ssm, "/p")  # type: ignore[arg-type]
+    return AthleteStore(ssm)  # type: ignore[arg-type]
 
 
 @pytest.fixture
@@ -117,7 +117,7 @@ class TestStore:
         assert set(ssm.types.values()) == {"SecureString"}
         # Under the path the function may write to, without personal data in the name
         (name,) = ssm.values
-        assert name.startswith("/p/coaching/")
+        assert name.startswith("/wahoo-systm-mcp/coaching/")
         assert "sam" not in name.lower()
 
         store.remove(athlete)
@@ -310,9 +310,9 @@ class TestAdminCommands:
 
     @pytest.fixture
     def cli(self, ssm: FakeSsm, output: list[str]) -> Admin:
-        cli = Admin(ssm, FakeLambda(), "/p", out=output.append)  # type: ignore[arg-type]
+        cli = Admin(ssm, FakeLambda(), out=output.append)  # type: ignore[arg-type]
         cli.allow([ALICE])
-        ssm.values["/p/PUBLIC_URL"] = f"{PUBLIC_URL}/"
+        ssm.values["/wahoo-systm-mcp/PUBLIC_URL"] = f"{PUBLIC_URL}/"
         output.clear()
         return cli
 
@@ -321,7 +321,7 @@ class TestAdminCommands:
 
         assert output[0] == "Send this link to Sam. It works for 7 days:"
         assert output[1].startswith(f"{PUBLIC_URL}/share?invite=")
-        sealer = Sealer(ssm.values["/p/SIGNING_SECRET"])
+        sealer = Sealer(ssm.values["/wahoo-systm-mcp/SIGNING_SECRET"])
         opened = open_invite(sealer, query(output[1])["invite"])
         assert opened is not None
         assert (opened.coach, opened.name) == (ALICE, "Sam")
@@ -335,7 +335,7 @@ class TestAdminCommands:
         cli.invite("Sam", " Bob@Example.com")
 
     def test_invite_before_deploying(self, cli: Admin, ssm: FakeSsm) -> None:
-        del ssm.values["/p/PUBLIC_URL"]
+        del ssm.values["/wahoo-systm-mcp/PUBLIC_URL"]
         with pytest.raises(SettingsError, match="Deploy the server first"):
             cli.invite("Sam")
 

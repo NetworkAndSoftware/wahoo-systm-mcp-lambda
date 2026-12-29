@@ -14,7 +14,7 @@ if TYPE_CHECKING:
     from botocore.client import BaseClient
 
 CLAUDE_REDIRECT_URI = "https://claude.ai/api/mcp/auth_callback"
-DEFAULT_SSM_PREFIX = "/wahoo-systm-mcp"
+SSM_PREFIX = "/wahoo-systm-mcp"  # Also in template.yaml
 MIN_SIGNING_SECRET_LENGTH = 32
 
 # Names under the SSM prefix. SIGNING_SECRET and ALLOWED_EMAILS are SecureStrings managed with
@@ -99,20 +99,19 @@ class RemoteSettings:
         )
 
     @classmethod
-    def from_ssm(
-        cls, ssm: BaseClient, prefix: str = DEFAULT_SSM_PREFIX, env: Mapping[str, str] | None = None
-    ) -> RemoteSettings:
-        """Build settings on Lambda, from SSM parameters under `prefix` (read once per cold start).
+    def from_ssm(cls, ssm: BaseClient, env: Mapping[str, str] | None = None) -> RemoteSettings:
+        """Build settings on Lambda, from SSM parameters (read once per cold start).
 
         Args:
             ssm: A boto3 SSM client.
-            prefix: The SSM path holding the parameters.
             env: Environment for OAUTH_REDIRECT_URIS (defaults to os.environ).
 
         """
         env = os.environ if env is None else env
         names = [SSM_SIGNING_SECRET, SSM_ALLOWED_EMAILS, SSM_PUBLIC_URL]
-        response = ssm.get_parameters(Names=[f"{prefix}/{n}" for n in names], WithDecryption=True)
+        response = ssm.get_parameters(
+            Names=[f"{SSM_PREFIX}/{n}" for n in names], WithDecryption=True
+        )
         if response.get("InvalidParameters"):
             missing = ", ".join(response["InvalidParameters"])
             msg = (
@@ -120,7 +119,7 @@ class RemoteSettings:
                 "`uv run python -m wahoo_systm_mcp_lambda.admin allow <email>`."
             )
             raise SettingsError(msg)
-        values = {p["Name"][len(prefix) + 1 :]: p["Value"] for p in response["Parameters"]}
+        values = {p["Name"][len(SSM_PREFIX) + 1 :]: p["Value"] for p in response["Parameters"]}
         return cls(
             public_url=values[SSM_PUBLIC_URL],
             signing_secret=values[SSM_SIGNING_SECRET],

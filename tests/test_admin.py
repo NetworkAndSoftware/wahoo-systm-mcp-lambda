@@ -83,11 +83,11 @@ def output() -> list[str]:
 
 @pytest.fixture
 def cli(ssm: FakeSsm, lambda_client: FakeLambda, output: list[str]) -> Admin:
-    return Admin(ssm, lambda_client, "/p", out=output.append)  # type: ignore[arg-type]
+    return Admin(ssm, lambda_client, out=output.append)  # type: ignore[arg-type]
 
 
 def allowed(ssm: FakeSsm) -> list[str]:
-    return json.loads(ssm.values["/p/ALLOWED_EMAILS"])
+    return json.loads(ssm.values["/wahoo-systm-mcp/ALLOWED_EMAILS"])
 
 
 class TestAdmin:
@@ -101,7 +101,7 @@ class TestAdmin:
         cli.allow(["Alice@Example.com"])
 
         assert allowed(ssm) == ["alice@example.com"]
-        assert len(ssm.values["/p/SIGNING_SECRET"]) == 64
+        assert len(ssm.values["/wahoo-systm-mcp/SIGNING_SECRET"]) == 64
         assert set(ssm.types.values()) == {"SecureString"}
         assert lambda_client.updates[0]["FunctionName"] == FUNCTION_NAME
         assert output == [
@@ -113,11 +113,11 @@ class TestAdmin:
         self, cli: Admin, ssm: FakeSsm, output: list[str]
     ) -> None:
         cli.allow(["a@example.com"])
-        secret = ssm.values["/p/SIGNING_SECRET"]
+        secret = ssm.values["/wahoo-systm-mcp/SIGNING_SECRET"]
         cli.allow(["b@example.com", "a@example.com"])
 
         assert allowed(ssm) == ["a@example.com", "b@example.com"]
-        assert ssm.values["/p/SIGNING_SECRET"] == secret
+        assert ssm.values["/wahoo-systm-mcp/SIGNING_SECRET"] == secret
         assert "a@example.com already can sign in." in output
 
     def test_allow_rejects_invalid_email(self, cli: Admin, ssm: FakeSsm) -> None:
@@ -150,17 +150,17 @@ class TestAdmin:
 
     def test_sign_out_all(self, cli: Admin, ssm: FakeSsm) -> None:
         cli.allow(["a@example.com"])
-        secret = ssm.values["/p/SIGNING_SECRET"]
+        secret = ssm.values["/wahoo-systm-mcp/SIGNING_SECRET"]
         cli.sign_out_all()
-        assert ssm.values["/p/SIGNING_SECRET"] != secret
+        assert ssm.values["/wahoo-systm-mcp/SIGNING_SECRET"] != secret
 
     def test_not_deployed_yet(self, ssm: FakeSsm, output: list[str]) -> None:
-        cli = Admin(ssm, FakeLambda("ResourceNotFoundException"), "/p", out=output.append)  # type: ignore[arg-type]
+        cli = Admin(ssm, FakeLambda("ResourceNotFoundException"), out=output.append)  # type: ignore[arg-type]
         cli.allow(["a@example.com"])
         assert output[-1] == f"{FUNCTION_NAME} isn't deployed yet; deploy it next."
 
     def test_other_errors_propagate(self, ssm: FakeSsm) -> None:
-        cli = Admin(ssm, FakeLambda("AccessDeniedException"), "/p")  # type: ignore[arg-type]
+        cli = Admin(ssm, FakeLambda("AccessDeniedException"))  # type: ignore[arg-type]
         with pytest.raises(ClientError):
             cli.allow(["a@example.com"])
         ssm.get_parameter = MagicMock(side_effect=client_error("AccessDeniedException"))  # type: ignore[method-assign]
@@ -179,17 +179,17 @@ class TestMain:
     def test_allow_list_deny(
         self, session: MagicMock, ssm: FakeSsm, capsys: pytest.CaptureFixture[str]
     ) -> None:
-        assert admin.main(["allow", "a@example.com", "--prefix", "/p"]) == 0
-        assert admin.main(["list", "--prefix", "/p"]) == 0
-        assert admin.main(["deny", "a@example.com", "--prefix", "/p"]) == 0
-        assert admin.main(["sign-out-all", "--prefix", "/p"]) == 0
+        assert admin.main(["allow", "a@example.com"]) == 0
+        assert admin.main(["list"]) == 0
+        assert admin.main(["deny", "a@example.com"]) == 0
+        assert admin.main(["sign-out-all"]) == 0
 
         out = capsys.readouterr().out
         assert "Region: us-west-2" in out
         assert "a@example.com\n" in out
 
     def test_error_exit_code(self, session: MagicMock, capsys: pytest.CaptureFixture[str]) -> None:
-        assert admin.main(["deny", "a@example.com", "--prefix", "/p"]) == 1
+        assert admin.main(["deny", "a@example.com"]) == 1
         assert "Not on the allowlist" in capsys.readouterr().err
 
     def test_allow_needs_email(self, session: MagicMock) -> None:

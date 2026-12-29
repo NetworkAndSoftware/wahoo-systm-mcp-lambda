@@ -8,7 +8,7 @@ The MCP tools come from `wahoo-systm-mcp`; see its README for what they do. This
 - **Who can connect:** only the Wahoo SYSTM emails on your allowlist. Nobody has to send you their password.
 - **Data:** each person's tools act on their own Wahoo SYSTM account, so they only see their own calendar, profile and tests, and those of athletes who share their account with them.
 - **Coaching:** athletes can share their account with their coach through an invitation link. The coach then gets `coach_` tools for their calendar, profile and fitness tests. See [Coaching](#coaching).
-- **Secrets:** nothing is stored for the people who sign in. Their Wahoo credentials travel inside the OAuth tokens Claude holds for their connection, encrypted (AES-GCM) with a key that only the server has. That signing secret and the allowlist are encrypted SSM Parameter Store values, so they never appear in the function's configuration or in this repository. The exception is an athlete who shares their account with a coach: their password is stored, encrypted, in Parameter Store.
+- **Passwords:** the server doesn't store the passwords of people who sign in. It does store, encrypted, those of athletes who share their account with a coach. See [Security](#security).
 - **Cost:** normally $0, within Lambda's always-free allowance (1M requests and 400,000 GB-seconds a month). Set up an AWS budget alert anyway.
 
 ## One-time setup
@@ -103,7 +103,7 @@ Lambda reads the allowlist and the secret once per cold start, so every change t
 
 ## Security
 
-The Wahoo SYSTM passwords of people who sign in are never written to disk or a database. They exist only inside the OAuth tokens Claude holds for each connection, encrypted with a key derived from the signing secret in SSM. Anyone holding both a token and the signing secret could read the password inside it, so keep your AWS account secure. `just users sign-out-all` replaces the secret.
+The Wahoo SYSTM passwords of people who sign in are never written to disk or a database. They exist only inside the OAuth tokens Claude holds for each connection, encrypted (AES-GCM) with a key derived from a signing secret. That secret and the allowlist are SecureString parameters in SSM Parameter Store, so they never appear in the function's configuration or in this repository. Anyone holding both a token and the signing secret could read the password inside it, so keep your AWS account secure. `just users sign-out-all` replaces the secret.
 
 Passwords of athletes who share their account with a coach are stored, as SecureString parameters under `/wahoo-systm-mcp/coaching/`. Anyone who can read those parameters in your AWS account can read the passwords. The function can add and overwrite them, but can't change the allowlist or the secret. Replacing the secret doesn't delete them, but cancels invitation links that haven't been used yet.
 

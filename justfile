@@ -10,11 +10,6 @@ default:
 install:
     uv sync
 
-# Install pre-commit hooks
-[group('dev')]
-hooks:
-    uv run prek install
-
 # Update dependencies
 [group('dev')]
 update:

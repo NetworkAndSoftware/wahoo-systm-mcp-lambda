@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass, field
 from typing import TYPE_CHECKING
 
 from wahoo_systm_mcp_lambda.oauth import Sealed, Sealer
+from wahoo_systm_mcp_lambda.settings import SSM_PREFIX
 
 if TYPE_CHECKING:
     from botocore.client import BaseClient
@@ -74,10 +75,10 @@ def open_invite(sealer: Sealer, sealed: str) -> Invite | None:
 class AthleteStore:
     """Reads and writes shared accounts in SSM. Calls block, so async code uses a thread."""
 
-    def __init__(self, ssm: BaseClient, prefix: str) -> None:
+    def __init__(self, ssm: BaseClient) -> None:
         self._ssm = ssm
         # template.yaml lets the function write only under this path
-        self._path = f"{prefix}/coaching"
+        self._path = f"{SSM_PREFIX}/coaching"
 
     def of(self, coach: str) -> list[Athlete]:
         """Return a coach's athletes, by name."""

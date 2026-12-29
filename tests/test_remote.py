@@ -20,7 +20,7 @@ from wahoo_systm_mcp.client.models import UserPlanItem
 
 from wahoo_systm_mcp_lambda import oauth
 from wahoo_systm_mcp_lambda.app import create_remote_app
-from wahoo_systm_mcp_lambda.clients import RECONNECT_MESSAGE, UserClients
+from wahoo_systm_mcp_lambda.clients import UserClients
 from wahoo_systm_mcp_lambda.oauth import (
     MAX_FAILED_LOGINS,
     Sealer,
@@ -188,16 +188,20 @@ class TestSettings:
         ssm = MagicMock()
         ssm.get_parameters.return_value = {
             "Parameters": [
-                {"Name": "/p/SIGNING_SECRET", "Value": SECRET},
-                {"Name": "/p/ALLOWED_EMAILS", "Value": json.dumps([ALICE])},
-                {"Name": "/p/PUBLIC_URL", "Value": f"{PUBLIC_URL}/"},
+                {"Name": "/wahoo-systm-mcp/SIGNING_SECRET", "Value": SECRET},
+                {"Name": "/wahoo-systm-mcp/ALLOWED_EMAILS", "Value": json.dumps([ALICE])},
+                {"Name": "/wahoo-systm-mcp/PUBLIC_URL", "Value": f"{PUBLIC_URL}/"},
             ],
             "InvalidParameters": [],
         }
-        settings = RemoteSettings.from_ssm(ssm, "/p", env={})
+        settings = RemoteSettings.from_ssm(ssm, env={})
 
         ssm.get_parameters.assert_called_once_with(
-            Names=["/p/SIGNING_SECRET", "/p/ALLOWED_EMAILS", "/p/PUBLIC_URL"],
+            Names=[
+                "/wahoo-systm-mcp/SIGNING_SECRET",
+                "/wahoo-systm-mcp/ALLOWED_EMAILS",
+                "/wahoo-systm-mcp/PUBLIC_URL",
+            ],
             WithDecryption=True,
         )
         assert settings.public_url == PUBLIC_URL
@@ -208,10 +212,10 @@ class TestSettings:
         ssm = MagicMock()
         ssm.get_parameters.return_value = {
             "Parameters": [],
-            "InvalidParameters": ["/p/SIGNING_SECRET"],
+            "InvalidParameters": ["/wahoo-systm-mcp/SIGNING_SECRET"],
         }
-        with pytest.raises(SettingsError, match="/p/SIGNING_SECRET"):
-            RemoteSettings.from_ssm(ssm, "/p", env={})
+        with pytest.raises(SettingsError, match="/wahoo-systm-mcp/SIGNING_SECRET"):
+            RemoteSettings.from_ssm(ssm, env={})
 
 
 # =============================================================================
@@ -784,7 +788,6 @@ class TestUserClients:
         with pytest.raises(ToolError, match="reconnect"):
             await self.get(clients, access_token(ALICE, "wrong"))
         assert wahoo.clients[0].closed
-        assert RECONNECT_MESSAGE.startswith("Wahoo SYSTM no longer accepts")
 
     async def test_wahoo_down_is_not_a_reconnect(
         self, clients: UserClients, wahoo: FakeWahoo
@@ -828,12 +831,11 @@ class TestLambdaApp:
         ssm = MagicMock()
         ssm.get_parameters.return_value = {
             "Parameters": [
-                {"Name": "/custom/SIGNING_SECRET", "Value": SECRET},
-                {"Name": "/custom/ALLOWED_EMAILS", "Value": json.dumps([ALICE])},
-                {"Name": "/custom/PUBLIC_URL", "Value": f"{PUBLIC_URL}/"},
+                {"Name": "/wahoo-systm-mcp/SIGNING_SECRET", "Value": SECRET},
+                {"Name": "/wahoo-systm-mcp/ALLOWED_EMAILS", "Value": json.dumps([ALICE])},
+                {"Name": "/wahoo-systm-mcp/PUBLIC_URL", "Value": f"{PUBLIC_URL}/"},
             ],
         }
-        monkeypatch.setenv("SSM_PREFIX", "/custom")
         monkeypatch.setattr(lambda_app.boto3, "client", MagicMock(return_value=ssm))
 
         app = lambda_app.create_app()

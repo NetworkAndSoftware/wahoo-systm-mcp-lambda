@@ -23,8 +23,8 @@ from botocore.exceptions import ClientError
 from wahoo_systm_mcp_lambda.athletes import INVITE_TTL, AthleteStore, clean_name, invite_link
 from wahoo_systm_mcp_lambda.oauth import Sealer
 from wahoo_systm_mcp_lambda.settings import (
-    DEFAULT_SSM_PREFIX,
     SSM_ALLOWED_EMAILS,
+    SSM_PREFIX,
     SSM_PUBLIC_URL,
     SSM_SIGNING_SECRET,
     SettingsError,
@@ -59,13 +59,11 @@ class Admin:
         self,
         ssm: BaseClient,
         lambda_client: BaseClient,
-        prefix: str = DEFAULT_SSM_PREFIX,
         out: Callable[[str], None] = print,
     ) -> None:
         self._ssm = ssm
         self._lambda = lambda_client
-        self._prefix = prefix
-        self._athletes = AthleteStore(ssm, prefix)
+        self._athletes = AthleteStore(ssm)
         self._out = out
 
     def list(self) -> None:
@@ -165,7 +163,7 @@ class Admin:
 
     def _get(self, name: str) -> str | None:
         try:
-            response = self._ssm.get_parameter(Name=f"{self._prefix}/{name}", WithDecryption=True)
+            response = self._ssm.get_parameter(Name=f"{SSM_PREFIX}/{name}", WithDecryption=True)
         except ClientError as e:
             if e.response.get("Error", {}).get("Code") == "ParameterNotFound":
                 return None
@@ -174,7 +172,7 @@ class Admin:
 
     def _put(self, name: str, value: str) -> None:
         self._ssm.put_parameter(
-            Name=f"{self._prefix}/{name}", Value=value, Type="SecureString", Overwrite=True
+            Name=f"{SSM_PREFIX}/{name}", Value=value, Type="SecureString", Overwrite=True
         )
 
     def _recycle(self) -> None:
@@ -209,7 +207,6 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("values", nargs="*", metavar="EMAIL or NAME")
     parser.add_argument("--coach", metavar="EMAIL", help="the athlete's coach")
-    parser.add_argument("--prefix", default=DEFAULT_SSM_PREFIX, help="SSM parameter path")
     args = parser.parse_args(argv)
     if args.command in ("allow", "deny") and not args.values:
         parser.error(f"{args.command} needs at least one email")
@@ -218,7 +215,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     session = boto3.session.Session()
     print(f"Region: {session.region_name}")
-    admin = Admin(session.client("ssm"), session.client("lambda"), args.prefix)
+    admin = Admin(session.client("ssm"), session.client("lambda"))
     commands: dict[str, Callable[[], None]] = {
         "list": admin.list,
         "allow": lambda: admin.allow(args.values),
