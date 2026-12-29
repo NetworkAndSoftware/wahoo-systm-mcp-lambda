@@ -1,0 +1,98 @@
+[project]
+name = "wahoo-systm-mcp-lambda"
+version = "0.1.0"
+description = "Multi-user AWS Lambda hosting for the Wahoo SYSTM MCP server"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.13,<3.14"  # Runtime in template.yaml
+authors = [{ name = "Michiel van Wessem" }]
+dependencies = [
+    "cryptography>=50.0.0",
+    "fastmcp>=3.4.17,<4.0.0",
+    "uvicorn>=0.35.0",
+    "wahoo-systm-mcp",
+]
+
+[tool.uv.sources]
+# The fork's integration branch: joaodrp/wahoo-systm-mcp main plus its open PRs #34, #35 and #36.
+# Once those are merged, point this at joaodrp/wahoo-systm-mcp instead.
+wahoo-systm-mcp = { git = "https://github.com/NetworkAndSoftware/wahoo-systm-mcp", rev = "a545c2b0a9df4f83a4cf11514b2cdecd9eca4dc2" }
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["ALL"]
+ignore = [
+    "D1",      # missing docstrings - project decision
+    "D203",    # blank line before class - conflicts with D211
+    "D213",    # multi-line summary second line - conflicts with D212
+    "COM812",  # trailing comma - conflicts with formatter
+    "CPY001",  # missing copyright notice - project does not use file headers
+    "ISC001",  # implicit string concat - conflicts with formatter
+]
+
+[tool.ruff.lint.per-file-ignores]
+"src/**/__main__.py" = ["T201"]  # print allowed in CLI entry
+"src/**/admin.py" = ["T201"]     # print allowed in CLI entry
+"scripts/*.py" = ["INP001", "S603"]  # standalone scripts running uv
+"tests/**" = [
+    "S101",    # assert allowed in tests
+    "S105",    # hardcoded passwords in test fixtures
+    "S106",    # hardcoded passwords in test fixtures
+    "ARG",     # unused arguments (fixtures)
+    "SLF001",  # private member access (testing internals)
+    "PLC0415", # imports in tests - test isolation
+    "PLR2004", # magic values in test assertions
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["wahoo_systm_mcp_lambda"]
+
+[tool.ruff.lint.flake8-type-checking]
+runtime-evaluated-base-classes = ["pydantic.BaseModel"]
+
+[tool.ty.terminal]
+error-on-warning = true
+
+[tool.ty.environment]
+python-version = "3.13"
+
+[tool.ty.rules]
+possibly-unresolved-reference = "error"
+unused-ignore-comment = "warn"
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+testpaths = ["tests"]
+addopts = "--import-mode=importlib --cov=src/wahoo_systm_mcp_lambda --cov-report=term-missing --cov-fail-under=80"
+
+[tool.coverage.run]
+source = ["src/wahoo_systm_mcp_lambda"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+]
+
+[dependency-groups]
+dev = [
+    "boto3[crt]>=1.40.0,<2.0.0",  # admin CLI (crt: for `aws login` credentials) and Lambda entry point
+    "pip-audit>=2.9.0",
+    "prek>=0.2.0",
+    "pytest>=9.0.2,<10.0.0",
+    "pytest-asyncio>=1.3.0,<2.0.0",
+    "pytest-cov>=7.0.0,<8.0.0",
+    "ruff>=0.14.14,<1.0.0",
+    "ty>=0.0.1a17",
+]
