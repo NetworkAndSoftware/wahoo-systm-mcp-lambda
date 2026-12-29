@@ -35,7 +35,7 @@ build:
 deploy: build
     sam deploy
 
-# Manage who can sign in on AWS: list, allow EMAIL..., deny EMAIL..., sign-out-all
+# Manage who can sign in on AWS (list, allow EMAIL..., deny EMAIL..., sign-out-all) and athletes (athletes, invite NAME, remove-athlete NAME)
 [group('aws')]
 users *args:
     uv run python -m wahoo_systm_mcp_lambda.admin {{args}}

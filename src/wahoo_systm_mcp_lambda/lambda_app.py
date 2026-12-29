@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import boto3  # Provided by the Lambda Python runtime; not bundled
 
 from wahoo_systm_mcp_lambda.app import create_remote_app
+from wahoo_systm_mcp_lambda.athletes import AthleteStore
 from wahoo_systm_mcp_lambda.settings import DEFAULT_SSM_PREFIX, RemoteSettings
 
 if TYPE_CHECKING:
@@ -21,5 +22,6 @@ if TYPE_CHECKING:
 
 def create_app() -> StarletteWithLifespan:
     prefix = os.environ.get("SSM_PREFIX", DEFAULT_SSM_PREFIX)
-    settings = RemoteSettings.from_ssm(boto3.client("ssm"), prefix)
-    return create_remote_app(settings)
+    ssm = boto3.client("ssm")
+    settings = RemoteSettings.from_ssm(ssm, prefix)
+    return create_remote_app(settings, athletes=AthleteStore(ssm, prefix))

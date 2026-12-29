@@ -6,8 +6,9 @@ The MCP tools come from `wahoo-systm-mcp`; see its README for what they do. This
 
 - **Sign-in:** each person signs in with their own Wahoo SYSTM email and password, on a page the server shows the first time they connect. The server checks the password with Wahoo SYSTM before granting access. claude.ai connectors only support OAuth or no authentication, so this includes a small OAuth server.
 - **Who can connect:** only the Wahoo SYSTM emails on your allowlist. Nobody has to send you their password.
-- **Data:** each person's tools act on their own Wahoo SYSTM account, so they only see their own calendar, profile and tests.
-- **Secrets:** nothing is stored per person. Their Wahoo credentials travel inside the OAuth tokens Claude holds for their connection, encrypted (AES-GCM) with a key that only the server has. That signing secret and the allowlist are encrypted SSM Parameter Store values, so they never appear in the function's configuration or in this repository.
+- **Data:** each person's tools act on their own Wahoo SYSTM account, so they only see their own calendar, profile and tests, and those of athletes who share their account with them.
+- **Coaching:** athletes can share their account with their coach through an invitation link. The coach then gets `coach_` tools for their calendar, profile and fitness tests. See [Coaching](#coaching).
+- **Secrets:** nothing is stored for the people who sign in. Their Wahoo credentials travel inside the OAuth tokens Claude holds for their connection, encrypted (AES-GCM) with a key that only the server has. That signing secret and the allowlist are encrypted SSM Parameter Store values, so they never appear in the function's configuration or in this repository. The exception is an athlete who shares their account with a coach: their password is stored, encrypted, in Parameter Store.
 - **Cost:** normally $0, within Lambda's always-free allowance (1M requests and 400,000 GB-seconds a month). Set up an AWS budget alert anyway.
 
 ## One-time setup
@@ -47,6 +48,21 @@ Without `just`, run the commands directly:
 
 Their password passes through your server each time Claude uses the connector, so only add people who trust you to run it.
 
+## Coaching
+
+Wahoo SYSTM has no way to give a coach access to someone's account, so the server signs in as the athlete, with a password it stores.
+
+1. Make an invitation link. Add `--coach their_email@example.com` if more than one person can sign in to your server.
+   ```bash
+   just users invite Sam
+   ```
+2. Send it to the athlete. It works for 7 days. The page tells them what their coach will be able to do and that their password is stored, and asks them to sign in to Wahoo SYSTM. They don't need Claude, and they don't have to be on the allowlist.
+3. Ask Claude about them by name, for example "What's on Sam's calendar this week?"
+
+Each tool that acts on an account has a `coach_` version, such as `coach_get_calendar` and `coach_schedule_workout`, which takes the athlete's name; `coach_list_athletes` lists the names. They're separate tools because Claude keeps permission settings per tool, so allowing `remove_workout` on your own calendar doesn't allow `coach_remove_workout` on an athlete's.
+
+Access ends when you run `just users remove-athlete Sam`, which deletes the stored password, or when the athlete changes their Wahoo SYSTM password. After a password change, a new invitation with the same name updates it.
+
 ## Day to day
 
 | Task | Command |
@@ -56,10 +72,13 @@ Their password passes through your server each time Claude uses the connector, s
 | Let someone sign in | `just users allow <email>` |
 | Remove someone (signs them out) | `just users deny <email>` |
 | Sign everyone out | `just users sign-out-all` |
+| List who coaches whom | `just users athletes` |
+| Invite an athlete | `just users invite <name>` |
+| Stop coaching an athlete (deletes their password) | `just users remove-athlete <name>` |
 | Show the connector URL | `sam list stack-outputs` |
-| Remove everything | `sam delete`, then `aws ssm delete-parameters --names /wahoo-systm-mcp/SIGNING_SECRET /wahoo-systm-mcp/ALLOWED_EMAILS` |
+| Remove everything | `just users remove-athlete` for each athlete, `sam delete`, then `aws ssm delete-parameters --names /wahoo-systm-mcp/SIGNING_SECRET /wahoo-systm-mcp/ALLOWED_EMAILS` |
 
-Lambda reads the settings once per cold start, so every `users` change also replaces the function's running instances. That way a change takes effect immediately.
+Lambda reads the allowlist and the secret once per cold start, so every change to them also replaces the function's running instances. That way a change takes effect immediately.
 
 ## How it works
 
@@ -70,7 +89,9 @@ Lambda reads the settings once per cold start, so every `users` change also repl
 
 ## Security
 
-Wahoo SYSTM passwords are never written to disk or a database. They exist only inside the OAuth tokens Claude holds for each connection, encrypted with a key derived from the signing secret in SSM. Anyone holding both a token and the signing secret could read the password inside it, so keep your AWS account secure. `just users sign-out-all` replaces the secret.
+The Wahoo SYSTM passwords of people who sign in are never written to disk or a database. They exist only inside the OAuth tokens Claude holds for each connection, encrypted with a key derived from the signing secret in SSM. Anyone holding both a token and the signing secret could read the password inside it, so keep your AWS account secure. `just users sign-out-all` replaces the secret.
+
+Passwords of athletes who share their account with a coach are stored, as SecureString parameters under `/wahoo-systm-mcp/coaching/`. Anyone who can read those parameters in your AWS account can read the passwords. The function can add and overwrite them, but can't change the allowlist or the secret. Replacing the secret doesn't delete them, but cancels invitation links that haven't been used yet.
 
 A single token can't be revoked. Removing an email from the allowlist signs that person out, and replacing the secret signs out everyone.
 
@@ -83,7 +104,7 @@ just check
 just audit
 ```
 
-To run the server locally, copy `.env.example` to `.env`, fill it in and run `just serve`. It listens on `http://localhost:8000/mcp`. To connect MCP Inspector, add its callback to `OAUTH_REDIRECT_URIS` (see `.env.example`).
+To run the server locally, copy `.env.example` to `.env`, fill it in and run `just serve`. It listens on `http://localhost:8000/mcp`. To connect MCP Inspector, add its callback to `OAUTH_REDIRECT_URIS` (see `.env.example`). Coaching needs Parameter Store, so it isn't available locally.
 
 These environment variables apply to the local server:
 

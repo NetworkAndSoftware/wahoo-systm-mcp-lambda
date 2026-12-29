@@ -52,6 +52,12 @@ Resources:
             - Effect: Allow
               Action: ssm:GetParameters
               Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/*
+            # Accounts that athletes share with their coach, on the /share page
+            - Effect: Allow
+              Action:
+                - ssm:GetParametersByPath
+                - ssm:PutParameter
+              Resource: !Sub arn:${AWS::Partition}:ssm:${AWS::Region}:${AWS::AccountId}:parameter${SsmPrefix}/coaching/*
 
   # The function reads its own public URL from here at cold start: its environment can't
   # reference the function URL, which depends on the function (a circular reference)

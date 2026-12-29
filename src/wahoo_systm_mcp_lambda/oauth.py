@@ -42,10 +42,11 @@ from mcp.server.auth.provider import (
 from mcp.server.auth.settings import ClientRegistrationOptions
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 from pydantic import AnyUrl, BaseModel, ConfigDict, SecretStr, ValidationError
-from starlette.responses import HTMLResponse, RedirectResponse, Response
+from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 from wahoo_systm_mcp.client import InvalidCredentialsError, WahooAPIError, WahooClient
 
+from wahoo_systm_mcp_lambda.pages import render_page
 from wahoo_systm_mcp_lambda.settings import normalize_email
 
 if TYPE_CHECKING:
@@ -99,11 +100,11 @@ async def wahoo_login(email: str, password: str) -> None:
 # =============================================================================
 
 
-class _Sealed(BaseModel):
+class Sealed(BaseModel):
     model_config = ConfigDict(frozen=True, extra="forbid")
 
 
-class _Client(_Sealed):
+class _Client(Sealed):
     """A dynamically registered OAuth client; the sealed value is its client ID."""
 
     redirect_uris: list[str]
@@ -111,7 +112,7 @@ class _Client(_Sealed):
     scope: str | None = None
 
 
-class _Login(_Sealed):
+class _Login(Sealed):
     """An authorization request, round-tripped through the sign-in form."""
 
     client_id: str
@@ -124,7 +125,7 @@ class _Login(_Sealed):
     exp: float
 
 
-class _Grant(_Sealed):
+class _Grant(Sealed):
     """What access and refresh tokens carry: the signed-in user and their Wahoo credentials."""
 
     client_id: str
@@ -141,7 +142,7 @@ class _Code(_Grant):
     code_challenge: str
 
 
-_SealedT = TypeVar("_SealedT", bound=_Sealed)
+_SealedT = TypeVar("_SealedT", bound=Sealed)
 
 
 def _b64encode(data: bytes) -> str:
@@ -160,7 +161,7 @@ class Sealer:
         self._aead = AESGCM(hmac.new(key, b"seal", hashlib.sha256).digest())
         self._mac_key = hmac.new(key, b"mac", hashlib.sha256).digest()
 
-    def seal(self, kind: bytes, value: _Sealed) -> str:
+    def seal(self, kind: bytes, value: Sealed) -> str:
         nonce = os.urandom(_NONCE_SIZE)
         body = value.model_dump_json().encode()
         return _b64encode(nonce + self._aead.encrypt(nonce, body, kind))
@@ -306,7 +307,7 @@ class WahooOAuthProvider(OAuthProvider):
             or login.redirect_uri not in [str(uri) for uri in client.redirect_uris or []]
         ):
             body = "<p>This sign-in link has expired. Start connecting again from Claude.</p>"
-            return self._page(body, status_code=400)
+            return render_page(body, status_code=400)
         assert isinstance(sealed, str)  # noqa: S101 - login was opened from it
 
         if request.method == "GET":
@@ -339,13 +340,20 @@ class WahooOAuthProvider(OAuthProvider):
 
     async def _check_credentials(self, email: str, password: str) -> tuple[int, str] | None:
         """Return (HTTP status, message) when sign-in fails, or None when it succeeds."""
-        if not email or not password:
-            return 400, "Enter your Wahoo SYSTM email and password."
-        if email not in self._allowed_emails:
+        if email and password and email not in self._allowed_emails:
             return 403, (
                 f"{email} isn't allowed to use this server. "
                 "Ask the person who runs it to add your Wahoo SYSTM email."
             )
+        return await self.check_password(email, password)
+
+    async def check_password(self, email: str, password: str) -> tuple[int, str] | None:
+        """Check a password with Wahoo SYSTM, limiting failures per email.
+
+        Returns (HTTP status, message) when it's refused, or None when it's right.
+        """
+        if not email or not password:
+            return 400, "Enter your Wahoo SYSTM email and password."
         now = time.monotonic()
         recent = [t for t in self._failed_logins.get(email, []) if now - t < FAILED_LOGIN_WINDOW]
         self._failed_logins[email] = recent
@@ -519,51 +527,4 @@ class WahooOAuthProvider(OAuthProvider):
     <p class="note">Your password is checked with Wahoo SYSTM, then kept only inside the
       encrypted tokens Claude holds for this connection, so it can sign in to Wahoo for you.
       It isn't saved on this server.</p>"""
-        return self._page(body, status_code)
-
-    def _page(self, body: str, status_code: int = 200) -> Response:
-        # The sign-in form redirects to the client, and Chrome applies form-action to that too
-        targets = " ".join(
-            sorted({f"{urlsplit(u).scheme}://{urlsplit(u).netloc}" for u in self._redirect_uris})
-        )
-        headers = {
-            "Cache-Control": "no-store",
-            "Content-Security-Policy": (
-                f"default-src 'none'; style-src 'unsafe-inline'; form-action 'self' {targets}; "
-                "frame-ancestors 'none'; base-uri 'none'"
-            ),
-            "Referrer-Policy": "no-referrer",
-            "X-Frame-Options": "DENY",
-        }
-        return HTMLResponse(_PAGE.format(body=body), status_code=status_code, headers=headers)
-
-
-_PAGE = """<!doctype html>
-<html lang="en">
-<head>
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Wahoo SYSTM MCP sign-in</title>
-<style>
-  :root {{ color-scheme: light dark; --bg: #f5f6f8; --card: #fff; --text: #16181d;
-    --muted: #626873; --accent: #1f5fd1; --error: #b91c1c; }}
-  @media (prefers-color-scheme: dark) {{ :root {{ --bg: #121417; --card: #1d2025;
-    --text: #e9ebef; --muted: #9ba1ab; --accent: #6b9cf5; --error: #f87171; }} }}
-  body {{ margin: 0; min-height: 100vh; display: grid; place-items: center;
-    background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }}
-  main {{ width: min(380px, calc(100vw - 32px)); background: var(--card); border-radius: 12px;
-    padding: 24px; box-sizing: border-box; }}
-  h1 {{ font-size: 20px; margin: 0 0 8px; }}
-  label {{ display: block; margin-top: 16px; font-weight: 600; }}
-  input[type=email], input[type=password] {{ width: 100%; box-sizing: border-box;
-    margin-top: 6px; padding: 10px 12px; font: inherit; border: 1px solid var(--muted);
-    border-radius: 8px; background: transparent; color: inherit; }}
-  button {{ width: 100%; margin-top: 16px; padding: 12px; font: inherit; font-weight: 600;
-    border: 0; border-radius: 8px; background: var(--accent); color: #fff; }}
-  .error {{ color: var(--error); margin: 8px 0 0; }}
-  .note {{ color: var(--muted); font-size: 14px; margin: 16px 0 0; }}
-</style>
-</head>
-<body><main><h1>Wahoo SYSTM MCP</h1>{body}</main></body>
-</html>
-"""
+        return render_page(body, status_code, redirects_to=self._redirect_uris)

@@ -30,8 +30,29 @@ class FakeSsm:
         return {"Parameter": {"Name": Name, "Value": self.values[Name]}}
 
     def put_parameter(self, *, Name: str, Value: str, Type: str, Overwrite: bool) -> None:  # noqa: N803
+        assert "{{" not in Value  # SSM rejects these
         self.values[Name] = Value
         self.types[Name] = Type
+
+    def delete_parameter(self, *, Name: str) -> None:  # noqa: N803
+        del self.values[Name]
+
+    def get_parameters_by_path(
+        self,
+        *,
+        Path: str,  # noqa: N803
+        Recursive: bool,  # noqa: N803
+        WithDecryption: bool,  # noqa: N803
+        NextToken: str = "0",  # noqa: N803
+    ) -> dict[str, Any]:
+        assert Recursive
+        assert WithDecryption
+        names = sorted(name for name in self.values if name.startswith(f"{Path}/"))
+        start = int(NextToken)
+        end = start + 10  # SSM's largest page
+        page = [{"Name": name, "Value": self.values[name]} for name in names[start:end]]
+        more = {"NextToken": str(end)} if end < len(names) else {}
+        return {"Parameters": page, **more}
 
 
 class FakeLambda:
