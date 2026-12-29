@@ -46,8 +46,7 @@ from starlette.responses import RedirectResponse, Response
 from starlette.routing import Route
 from wahoo_systm_mcp.client import InvalidCredentialsError, WahooAPIError, WahooClient
 
-from wahoo_systm_mcp_lambda.pages import render_page
-from wahoo_systm_mcp_lambda.settings import normalize_email
+from wahoo_systm_mcp_lambda.pages import credentials_form, read_credentials, render_page
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -314,10 +313,7 @@ class WahooOAuthProvider(OAuthProvider):
         if request.method == "GET":
             return self._login_page(sealed, login)
 
-        email_value = params.get("email")
-        password_value = params.get("password")
-        email = normalize_email(email_value) if isinstance(email_value, str) else ""
-        password = password_value if isinstance(password_value, str) else ""
+        email, password = read_credentials(params)
         failure = await self._check_credentials(email, password)
         if failure is not None:
             status_code, message = failure
@@ -511,21 +507,12 @@ class WahooOAuthProvider(OAuthProvider):
         email: str = "",
         status_code: int = 200,
     ) -> Response:
-        e = html.escape
         host = urlsplit(login.redirect_uri).hostname or login.redirect_uri
-        error_html = f'<p class="error" role="alert">{e(error)}</p>' if error else ""
-        body = f"""<p>Connect <strong>{e(host)}</strong> to your Wahoo SYSTM account.</p>
-    <form method="post" action="{LOGIN_PATH}">
-      <input type="hidden" name="request" value="{e(sealed)}">
-      <label for="email">Wahoo SYSTM email</label>
-      <input id="email" name="email" type="email" value="{e(email)}" autocomplete="username"
-        autocapitalize="none" spellcheck="false" required{"" if email else " autofocus"}>
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password"
-        required{" autofocus" if email else ""}>
-      {error_html}
-      <button type="submit">Sign in and allow access</button>
-    </form>
+        form = credentials_form(
+            LOGIN_PATH, ("request", sealed), "Sign in and allow access", email, error
+        )
+        body = f"""<p>Connect <strong>{html.escape(host)}</strong> to your Wahoo SYSTM account.</p>
+    {form}
     <p class="note">Your password is checked with Wahoo SYSTM, then kept only inside the
       encrypted tokens Claude holds for this connection, so it can sign in to Wahoo for you.
       It isn't saved on this server.</p>"""

@@ -14,8 +14,7 @@ from wahoo_systm_mcp_lambda.athletes import (
     Invite,
     open_invite,
 )
-from wahoo_systm_mcp_lambda.pages import render_page
-from wahoo_systm_mcp_lambda.settings import RemoteSettings, normalize_email
+from wahoo_systm_mcp_lambda.pages import credentials_form, read_credentials, render_page
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable
@@ -24,6 +23,7 @@ if TYPE_CHECKING:
     from starlette.responses import Response
 
     from wahoo_systm_mcp_lambda.oauth import Sealer
+    from wahoo_systm_mcp_lambda.settings import RemoteSettings
 
 logger = logging.getLogger(__name__)
 
@@ -53,10 +53,7 @@ class SharePage:
         if request.method == "GET":
             return _form(sealed, invite)
 
-        email_value = params.get("email")
-        password_value = params.get("password")
-        email = normalize_email(email_value) if isinstance(email_value, str) else ""
-        password = password_value if isinstance(password_value, str) else ""
+        email, password = read_credentials(params)
         failure = await self._share(invite, email, password)
         if failure is not None:
             status_code, message = failure
@@ -92,24 +89,14 @@ def _form(
     sealed: str, invite: Invite, error: str | None = None, email: str = "", status_code: int = 200
 ) -> Response:
     e = html.escape
-    error_html = f'<p class="error" role="alert">{e(error)}</p>' if error else ""
+    form = credentials_form(SHARE_PATH, ("invite", sealed), "Sign in and share", email, error)
     body = f"""<p>Hi {e(invite.name)}, <strong>{e(invite.coach)}</strong> wants to coach you in
       Wahoo SYSTM. If you sign in, they can use Claude to:</p>
     <ul>
       <li>see and change your training calendar</li>
       <li>see your rider profile and fitness tests</li>
     </ul>
-    <form method="post" action="{SHARE_PATH}">
-      <input type="hidden" name="invite" value="{e(sealed)}">
-      <label for="email">Your Wahoo SYSTM email</label>
-      <input id="email" name="email" type="email" value="{e(email)}" autocomplete="username"
-        autocapitalize="none" spellcheck="false" required{"" if email else " autofocus"}>
-      <label for="password">Password</label>
-      <input id="password" name="password" type="password" autocomplete="current-password"
-        required{" autofocus" if email else ""}>
-      {error_html}
-      <button type="submit">Sign in and share</button>
-    </form>
+    {form}
     <p class="note">Wahoo SYSTM has no coach access, so this server stores your password,
       encrypted, and signs in as you. Your coach isn't shown it, but whoever runs this server
       could read it. Don't share if you use the same password elsewhere. Changing your Wahoo

@@ -2,13 +2,16 @@
 
 from __future__ import annotations
 
+import html
 from typing import TYPE_CHECKING
 from urllib.parse import urlsplit
 
 from starlette.responses import HTMLResponse, Response
 
+from wahoo_systm_mcp_lambda.settings import normalize_email
+
 if TYPE_CHECKING:
-    from collections.abc import Iterable
+    from collections.abc import Iterable, Mapping
 
 
 def render_page(body: str, status_code: int = 200, redirects_to: Iterable[str] = ()) -> Response:
@@ -33,6 +36,44 @@ def render_page(body: str, status_code: int = 200, redirects_to: Iterable[str] =
         "X-Frame-Options": "DENY",
     }
     return HTMLResponse(_PAGE.format(body=body), status_code=status_code, headers=headers)
+
+
+def credentials_form(
+    action: str, hidden: tuple[str, str], button: str, email: str = "", error: str | None = None
+) -> str:
+    """Return a form asking for a Wahoo SYSTM email and password.
+
+    Args:
+        action: The path the form posts to.
+        hidden: Name and value of a field to send along.
+        button: The submit button's text.
+        email: The email to fill in, after a failed attempt.
+        error: Why the last attempt failed.
+
+    """
+    e = html.escape
+    name, value = hidden
+    error_html = f'<p class="error" role="alert">{e(error)}</p>' if error else ""
+    return f"""<form method="post" action="{e(action)}">
+      <input type="hidden" name="{e(name)}" value="{e(value)}">
+      <label for="email">Your Wahoo SYSTM email</label>
+      <input id="email" name="email" type="email" value="{e(email)}" autocomplete="username"
+        autocapitalize="none" spellcheck="false" required{"" if email else " autofocus"}>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password"
+        required{" autofocus" if email else ""}>
+      {error_html}
+      <button type="submit">{e(button)}</button>
+    </form>"""
+
+
+def read_credentials(form: Mapping[str, object]) -> tuple[str, str]:
+    """Return the email and password from a submitted credentials_form(), "" where missing."""
+    email, password = form.get("email"), form.get("password")
+    return (
+        normalize_email(email) if isinstance(email, str) else "",
+        password if isinstance(password, str) else "",
+    )
 
 
 _PAGE = """<!doctype html>
